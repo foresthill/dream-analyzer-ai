@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { useVoiceSettings } from '@/store/voice-settings-store';
 
 export interface UseTextToSpeechOptions {
   /** 言語コード（デフォルト: 日本語） */
@@ -42,6 +43,11 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}): UseTextTo
     rate = 1,
     pitch = 1,
   } = options;
+
+  // ユーザーが設定で選んだ音声・速度を優先する
+  const storedVoiceURI = useVoiceSettings((s) => s.voiceURI);
+  const storedRate = useVoiceSettings((s) => s.rate);
+  const effectiveRate = storedRate || rate;
 
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
@@ -110,14 +116,16 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}): UseTextTo
 
     const utterance = new SpeechSynthesisUtterance(remainingText);
     utterance.lang = language;
-    utterance.rate = rate;
+    utterance.rate = effectiveRate;
     utterance.pitch = pitch;
 
-    // 日本語の音声を選択（利用可能な場合）
+    // 音声の選択: ユーザーが設定で選んだ音声 → 日本語の音声 → 既定
     const voices = window.speechSynthesis.getVoices();
-    const japaneseVoice = voices.find(voice => voice.lang.startsWith('ja'));
-    if (japaneseVoice) {
-      utterance.voice = japaneseVoice;
+    const chosen =
+      (storedVoiceURI && voices.find((v) => v.voiceURI === storedVoiceURI)) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('ja'));
+    if (chosen) {
+      utterance.voice = chosen;
     }
 
     endedNaturallyRef.current = false;
@@ -163,7 +171,7 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}): UseTextTo
 
     utteranceRef.current = utterance;
     window.speechSynthesis.speak(utterance);
-  }, [isSupported, language, rate, pitch, acquireWakeLock, releaseWakeLock]);
+  }, [isSupported, language, effectiveRate, pitch, storedVoiceURI, acquireWakeLock, releaseWakeLock]);
 
   const speak = useCallback((text: string) => {
     fullTextRef.current = text;
