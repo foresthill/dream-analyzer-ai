@@ -7,6 +7,7 @@ import { AnalysisLoading } from '@/components/analysis/analysis-loading';
 import { useSettingsStore } from '@/store/settings-store';
 import type { CreateDreamInput } from '@dream-analyzer/shared-types';
 import { streamAnalysis } from '@/lib/analyze-stream-client';
+import { Markdown } from '@/components/ui/markdown';
 
 type Phase = 'form' | 'analyzing' | 'finishing' | 'done' | 'error';
 
@@ -156,7 +157,7 @@ export default function NewDreamPage() {
         </div>
         <div className="rounded-lg border border-border bg-background p-4">
           <div className="mb-2 text-xs font-medium text-muted-foreground">分析結果</div>
-          <div className="whitespace-pre-wrap text-sm leading-relaxed">{streamText}</div>
+          <Markdown>{streamText}</Markdown>
         </div>
         <div className="flex flex-wrap gap-3">
           {savedDreamId && (
