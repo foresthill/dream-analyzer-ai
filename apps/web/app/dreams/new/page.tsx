@@ -224,7 +224,9 @@ export default function NewDreamPage() {
               onClick={() => {
                 const next = !readAloudWhileStreaming;
                 setReadAloudWhileStreaming(next);
-                if (!next) streamSpeech.stop();
+                // ONにした瞬間（ユーザー操作内）に無音を1度流して iOS の自動再生を解禁する
+                if (next) streamSpeech.prime();
+                else streamSpeech.stop();
               }}
               className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
             >
@@ -237,12 +239,10 @@ export default function NewDreamPage() {
             <div className="mb-2 text-xs font-medium text-muted-foreground">
               {finishing ? '分析結果' : '分析中（リアルタイム表示）…'}
             </div>
-            <div className="whitespace-pre-wrap text-sm leading-relaxed">
-              {streamText}
-              {!finishing && (
-                <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-primary align-text-bottom" />
-              )}
-            </div>
+            <Markdown>{streamText}</Markdown>
+            {!finishing && (
+              <span className="mt-1 inline-block h-4 w-1.5 animate-pulse bg-primary align-text-bottom" />
+            )}
           </div>
         ) : (
           <AnalysisLoading />

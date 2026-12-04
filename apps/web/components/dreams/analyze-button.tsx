@@ -6,6 +6,7 @@ import { AVAILABLE_MODELS, useSettingsStore, type AIProvider } from '@/store/set
 import { AnalysisLoading } from '@/components/analysis/analysis-loading';
 import { streamAnalysis } from '@/lib/analyze-stream-client';
 import { useAvailableModels } from '@/lib/use-available-models';
+import { Markdown } from '@/components/ui/markdown';
 
 interface Analysis {
   id: string;
@@ -215,10 +216,8 @@ export function AnalyzeButton({ dreamId, existingAnalyses }: AnalyzeButtonProps)
         streamText ? (
           <div className="rounded-lg border border-border bg-background p-4">
             <div className="mb-2 text-xs font-medium text-muted-foreground">分析中（リアルタイム表示）…</div>
-            <div className="whitespace-pre-wrap text-sm leading-relaxed">
-              {streamText}
-              <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-primary align-text-bottom" />
-            </div>
+            <Markdown>{streamText}</Markdown>
+            <span className="mt-1 inline-block h-4 w-1.5 animate-pulse bg-primary align-text-bottom" />
           </div>
         ) : (
           <AnalysisLoading />
