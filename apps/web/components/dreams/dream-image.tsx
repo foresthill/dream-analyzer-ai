@@ -1,24 +1,51 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Loader2, Sparkles, RefreshCw } from 'lucide-react';
+import { DREAM_IMAGE_STYLES, DEFAULT_STYLE_KEY } from '@/lib/dream-image-styles';
 
 interface DreamImageProps {
   dreamId: string;
   initialUrl: string | null;
 }
 
+const STYLE_LS_KEY = 'dream-analyzer:image-style';
+
 export function DreamImage({ dreamId, initialUrl }: DreamImageProps) {
   const [url, setUrl] = useState<string | null>(initialUrl);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [style, setStyle] = useState<string>(DEFAULT_STYLE_KEY);
+
+  // 前回選んだ画風を記憶
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STYLE_LS_KEY);
+      if (saved) setStyle(saved);
+    } catch {
+      // localStorage 不可環境は既定のまま
+    }
+  }, []);
+
+  const chooseStyle = (key: string) => {
+    setStyle(key);
+    try {
+      localStorage.setItem(STYLE_LS_KEY, key);
+    } catch {
+      // 無視
+    }
+  };
 
   const generate = async () => {
     if (loading) return;
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`/api/dreams/${dreamId}/image`, { method: 'POST' });
+      const res = await fetch(`/api/dreams/${dreamId}/image`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ style }),
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || '画像の生成に失敗しました');
       setUrl(data.imageUrl);
@@ -44,6 +71,29 @@ export function DreamImage({ dreamId, initialUrl }: DreamImageProps) {
           </button>
         )}
       </div>
+
+      {/* 画風プリセット選択 */}
+      {!loading && (
+        <div className="mb-4">
+          <p className="mb-1.5 text-xs text-muted-foreground">画風</p>
+          <div className="flex flex-wrap gap-2">
+            {DREAM_IMAGE_STYLES.map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => chooseStyle(s.key)}
+                className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                  style === s.key
+                    ? 'border-primary bg-primary/10 font-medium text-primary'
+                    : 'border-border hover:bg-accent'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {url ? (
         <>
