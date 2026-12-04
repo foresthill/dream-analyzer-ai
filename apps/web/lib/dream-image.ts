@@ -1,4 +1,5 @@
 import { put } from '@vercel/blob';
+import { stylePromptByKey } from './dream-image-styles';
 
 interface DreamForImage {
   id: string;
@@ -13,9 +14,7 @@ const DEFAULT_IMAGE_MODEL = 'google/gemini-2.5-flash-image';
 // 夢→安全な画像プロンプトへの書き換えに使う軽量テキストモデル。
 const PROMPT_MODEL = process.env.DREAM_IMAGE_PROMPT_MODEL || 'google/gemini-2.5-flash';
 
-// 画風の共通指示（最後に付与）。
-const STYLE_SUFFIX =
-  'やわらかく幻想的な絵画調のイラストで1枚描いてください。穏やかで美しい色彩、淡い光、少し神秘的な雰囲気。画像内に文字やロゴは入れない。';
+const NO_TEXT_RULE = '1枚のイラストとして描く。画像内に文字やロゴは入れない。';
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
@@ -93,7 +92,7 @@ async function requestImage(
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model,
-      messages: [{ role: 'user', content: `${prompt}\n\n${STYLE_SUFFIX}` }],
+      messages: [{ role: 'user', content: prompt }],
       modalities: ['image', 'text'],
       image_config: { aspect_ratio: '1:1' },
     }),
@@ -120,7 +119,8 @@ async function requestImage(
  */
 export async function generateAndStoreDreamImage(
   dream: DreamForImage,
-  userId: string
+  userId: string,
+  style?: string
 ): Promise<string> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
@@ -128,14 +128,15 @@ export async function generateAndStoreDreamImage(
   }
   const model = process.env.DREAM_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
 
-  // 1) 安全・象徴的なプロンプトへ書き換え
+  // 1) 安全・象徴的なプロンプトへ書き換え、選択された画風を付与
   const basePrompt = await buildSafeImagePrompt(dream, apiKey);
+  const imagePrompt = `${basePrompt}\n\n画風: ${stylePromptByKey(style)}\n${NO_TEXT_RULE}`;
 
   // 2) 生成。画像が返らなければ、より抽象的にして1回だけリトライ。
-  let dataUrl = await requestImage(apiKey, model, basePrompt);
+  let dataUrl = await requestImage(apiKey, model, imagePrompt);
   if (!dataUrl) {
     const saferPrompt =
-      basePrompt +
+      imagePrompt +
       '\n\n※人物や具体的・過激な要素は描かず、さらに抽象度を上げて、象徴的な風景・光・自然・色彩のみで穏やかに表現してください。';
     dataUrl = await requestImage(apiKey, model, saferPrompt);
   }

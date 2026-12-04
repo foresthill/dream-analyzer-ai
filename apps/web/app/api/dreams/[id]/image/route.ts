@@ -8,13 +8,15 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 // POST /api/dreams/[id]/image - 夢のイメージ画像を生成して保存
-export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
   }
   const userId = session.user.id;
   const { id } = await params;
+
+  const { style } = await request.json().catch(() => ({}));
 
   // 所有者チェック（他人の夢は触れない）
   const dream = await prisma.dream.findFirst({ where: { id, userId } });
@@ -25,7 +27,8 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   try {
     const imageUrl = await generateAndStoreDreamImage(
       { id: dream.id, title: dream.title, content: dream.content, setting: dream.setting },
-      userId
+      userId,
+      typeof style === 'string' ? style : undefined
     );
     await prisma.dream.update({ where: { id: dream.id }, data: { imageUrl } });
     return NextResponse.json({ imageUrl });
