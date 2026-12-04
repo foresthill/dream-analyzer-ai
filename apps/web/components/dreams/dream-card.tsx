@@ -11,6 +11,7 @@ interface DreamCardProps {
     date: Date;
     mood: string;
     analyzed: boolean;
+    imageUrl?: string | null;
   };
 }
 
@@ -28,6 +29,16 @@ export function DreamCard({ dream }: DreamCardProps) {
         className="absolute inset-x-0 top-0 h-1"
         style={{ background: 'linear-gradient(90deg, var(--color-primary), #a78bfa)' }}
       />
+      {/* 夢のイメージ画像（ある場合だけサムネ表示） */}
+      {dream.imageUrl && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={dream.imageUrl}
+          alt=""
+          loading="lazy"
+          className="mb-3 mt-1 h-36 w-full rounded-lg border border-border object-cover"
+        />
+      )}
       <div className="mb-2 mt-1 flex items-start justify-between gap-2">
         <h3 className="font-semibold">{dream.title}</h3>
         <span
