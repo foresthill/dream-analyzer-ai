@@ -4,6 +4,7 @@ import { formatDate } from '@/lib/utils';
 import { DreamDetail } from '@/components/dreams/dream-detail';
 import { DreamImage } from '@/components/dreams/dream-image';
 import { CreativeSeeds } from '@/components/dreams/creative-seeds';
+import { DreamPoetry } from '@/components/dreams/dream-poetry';
 import { ObsidianExport } from '@/components/dreams/obsidian-export';
 import { dreamToMarkdown, dreamMarkdownFilename } from '@/lib/dream-markdown';
 import { AnalysisResult } from '@/components/analysis/analysis-result';
@@ -73,6 +74,9 @@ export default async function DreamPage({ params }: DreamPageProps) {
 
       {/* 創作のタネ（任意生成） */}
       <CreativeSeeds dreamId={dream.id} />
+
+      {/* 詩歌にする（任意生成） */}
+      <DreamPoetry dreamId={dream.id} />
 
       {/* 分析結果（最優先・上に表示。各結果の下にその結果へのチャット） */}
       {dream.analyses.length > 0 && (
