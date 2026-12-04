@@ -15,6 +15,7 @@ const navigation = [
   { name: '共有', href: '/shared', icon: '🔗' },
   { name: 'AIログ', href: '/logs', icon: '🧾' },
   { name: 'MCP接続', href: '/mcp', icon: '🔌' },
+  { name: '使い方', href: '/how-to', icon: '❓' },
   { name: '設定', href: '/settings', icon: '⚙️' },
 ];
 
