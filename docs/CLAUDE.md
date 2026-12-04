@@ -37,6 +37,7 @@
 - **接続時の Env Variable Prefix**: public ストアは既定の `BLOB` のまま接続する（カスタムにすると `○○_BLOB_READ_WRITE_TOKEN` になりコードが読めない）。将来、非公開ストアを併用する場合は別プレフィックス（例: `PRIVATE_BLOB`）にする。
 - **env 変更の反映**: 環境変数は**次のデプロイから有効**。main への push / マージで自動再デプロイされるので、それがそのまま反映のトリガーになる。
 - **画像生成プロバイダー**: OpenRouter 経由（`OPENROUTER_API_KEY` を流用、OpenAI アカウント不要）。既定モデル `google/gemini-2.5-flash-image`、`DREAM_IMAGE_MODEL` で差し替え可。
+- **環境音(アンビエント)生成**: Stability AI **Stable Audio**（`STABILITY_API_KEY` が必要）。エンドポイント `POST /v2beta/audio/stable-audio-2/text-to-audio`（multipart、`accept: audio/*` で mp3 生バイト応答）。既定 `stable-audio-2`、`DREAM_SOUND_MODEL` で差し替え可。生成音声は画像と同じ public Blob ストアに `dream-audio/<userId>/...mp3` で保存。コスト概算 ≈ $0.08〜0.26/生成。長さ既定45秒（Hobbyの関数60s制限内に収める）。**歌モノ(曲)は作らず**、Suno用プロンプト（創作のタネ）に任せる方針。
 - **日付**: 2026-12-04
 
 ### レンダリング戦略
@@ -55,7 +56,7 @@
 - [x] 夢 → 詩/短歌/俳句 ※詳細ページ「詩歌にする」。俳句/短歌/自由詩をAI生成
 - [x] 毎朝の創作お題（前夜の夢から）※ホームに「今朝のお題」。直近の夢からhaikuモデルで5分お題を生成、夢ごとにlocalStorageキャッシュ
 - [x] 家族の夢で一つの物語世界（アカウント内の複数ドリーマー）※/family-saga。複数ドリーマーを選び一つのsagaに編む。全てuserIdで絞る（分析の文脈分離とは別の、持ち主による明示的合成）
-- [ ] 夢 → 音楽/環境音（music-gen。コスト調査）
+- [x] 夢 → 環境音 ※詳細ページ「夢の環境音」。Stability AI Stable Audio で生成しBlob保存。要 STABILITY_API_KEY。歌モノはSuno用プロンプト出力に任せる
 - [x] 夢 → 遊べる（選択肢ノベル）※詳細ページ「夢を遊ぶ」。分岐ノード(9-13)をAI生成→壊れた参照を除去して検証→ブラウザ内でプレイ。localStorageキャッシュ
 - **日付**: 2026-12-04
 

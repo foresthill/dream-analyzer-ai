@@ -6,6 +6,7 @@ import { DreamImage } from '@/components/dreams/dream-image';
 import { CreativeSeeds } from '@/components/dreams/creative-seeds';
 import { DreamPoetry } from '@/components/dreams/dream-poetry';
 import { DreamGamebook } from '@/components/dreams/dream-gamebook';
+import { DreamSound } from '@/components/dreams/dream-sound';
 import { ObsidianExport } from '@/components/dreams/obsidian-export';
 import { dreamToMarkdown, dreamMarkdownFilename } from '@/lib/dream-markdown';
 import { AnalysisResult } from '@/components/analysis/analysis-result';
@@ -78,6 +79,9 @@ export default async function DreamPage({ params }: DreamPageProps) {
 
       {/* 詩歌にする（任意生成） */}
       <DreamPoetry dreamId={dream.id} />
+
+      {/* 夢の環境音（任意生成） */}
+      <DreamSound dreamId={dream.id} />
 
       {/* 夢を遊ぶ（選択肢ノベル・任意生成） */}
       <DreamGamebook dreamId={dream.id} />
