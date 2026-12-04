@@ -6,6 +6,7 @@ import { DreamForm } from '@/components/dreams/dream-form';
 import { AnalysisLoading } from '@/components/analysis/analysis-loading';
 import { useSettingsStore } from '@/store/settings-store';
 import { useVoiceSettings } from '@/store/voice-settings-store';
+import { useAnalysisPref } from '@/store/analysis-pref-store';
 import { useStreamingSpeech } from '@/hooks/use-streaming-speech';
 import type { CreateDreamInput } from '@dream-analyzer/shared-types';
 import { streamAnalysis } from '@/lib/analyze-stream-client';
@@ -25,6 +26,7 @@ export default function NewDreamPage() {
   const readAloudWhileStreaming = useVoiceSettings((s) => s.readAloudWhileStreaming);
   const setReadAloudWhileStreaming = useVoiceSettings((s) => s.setReadAloudWhileStreaming);
   const streamSpeech = useStreamingSpeech();
+  const analysisDetail = useAnalysisPref((s) => s.detail);
   const lastTextRef = useRef('');
 
   // ページ読み込み時にサーバーから設定を取得
@@ -60,6 +62,7 @@ export default function NewDreamPage() {
             dreamId: data.id,
             provider: modelConfig.provider,
             model: modelConfig.model,
+            detail: analysisDetail,
           },
           (text) => {
             setStreamText(text);

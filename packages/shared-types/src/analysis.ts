@@ -12,6 +12,8 @@ export interface AnalysisRequest {
     recurringThemes?: string[];
     recurringSymbols?: string[];
   };
+  /** 分析の詳しさ/文体。未指定は 'normal' 相当。 */
+  detailLevel?: 'short' | 'normal' | 'detailed';
 }
 
 export interface AnalysisResponse {

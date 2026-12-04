@@ -17,7 +17,7 @@ export interface StreamAnalysisResult {
  * onText で逐次返す。iOS Safari でも逐次表示されるよう text/event-stream を使う。
  */
 export async function streamAnalysis(
-  body: { dreamId: string; provider: string; model: string },
+  body: { dreamId: string; provider: string; model: string; detail?: string },
   onText: (strippedText: string) => void
 ): Promise<StreamAnalysisResult> {
   const res = await fetch('/api/analyze/stream', {
