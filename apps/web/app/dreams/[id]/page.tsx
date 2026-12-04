@@ -4,6 +4,8 @@ import { formatDate } from '@/lib/utils';
 import { DreamDetail } from '@/components/dreams/dream-detail';
 import { DreamImage } from '@/components/dreams/dream-image';
 import { CreativeSeeds } from '@/components/dreams/creative-seeds';
+import { ObsidianExport } from '@/components/dreams/obsidian-export';
+import { dreamToMarkdown, dreamMarkdownFilename } from '@/lib/dream-markdown';
 import { AnalysisResult } from '@/components/analysis/analysis-result';
 import { AnalysisChat } from '@/components/analysis/analysis-chat';
 import { AnalyzeButton } from '@/components/dreams/analyze-button';
@@ -42,6 +44,9 @@ export default async function DreamPage({ params }: DreamPageProps) {
   if (dream.userId !== session.user.id) {
     notFound();
   }
+
+  const markdown = dreamToMarkdown(dream, dream.analyses[0] ?? null);
+  const markdownFilename = dreamMarkdownFilename(dream);
 
   return (
     <div className="space-y-8">
@@ -115,6 +120,9 @@ export default async function DreamPage({ params }: DreamPageProps) {
         </p>
         <AnalyzeButton dreamId={dream.id} existingAnalyses={dream.analyses} />
       </div>
+
+      {/* Obsidian エクスポート */}
+      <ObsidianExport markdown={markdown} filename={markdownFilename} />
 
       {/* 入力した夢の内容（一番下に収納。タップで開く） */}
       <details className="group rounded-lg border border-border bg-background">
