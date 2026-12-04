@@ -4,7 +4,8 @@ import { useState, useEffect } from 'react';
 import type { DreamMood, CreateDreamInput } from '@dream-analyzer/shared-types';
 import Link from 'next/link';
 import { VoiceInputButton } from '@/components/voice/voice-input-button';
-import { ChevronDown, ChevronUp, Sparkles, Save } from 'lucide-react';
+import { useSettingsStore } from '@/store/settings-store';
+import { ChevronDown, ChevronUp, Sparkles, Save, Wand2, Undo2, Loader2 } from 'lucide-react';
 
 // 前回選んだ「夢を見た人」を記憶するlocalStorageキー（ユーザー間で共有しない前提のクライアント端末単位）
 const LAST_DREAMER_KEY = 'dream-analyzer:last-dreamer-id';
@@ -72,6 +73,31 @@ export function DreamForm({ onSubmit, isSubmitting, initialData, mode = 'create'
 
   // オプション項目の開閉状態
   const [showOptions, setShowOptions] = useState(false);
+
+  // 音声入力テキストを「AIで整える」
+  const { modelConfig } = useSettingsStore();
+  const [isCleaning, setIsCleaning] = useState(false);
+  const [preCleanup, setPreCleanup] = useState<string | null>(null);
+
+  const handleCleanup = async () => {
+    if (!content.trim() || isCleaning) return;
+    setIsCleaning(true);
+    try {
+      const res = await fetch('/api/transcript/cleanup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: content, provider: modelConfig.provider }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || '整形に失敗しました');
+      setPreCleanup(content); // 直前の状態を保持して「元に戻す」を可能にする
+      setContent(data.text);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : '整形に失敗しました');
+    } finally {
+      setIsCleaning(false);
+    }
+  };
 
   useEffect(() => {
     const fetchDreamers = async () => {
@@ -175,7 +201,35 @@ export function DreamForm({ onSubmit, isSubmitting, initialData, mode = 'create'
     <form className="space-y-6">
       {/* 夢の内容 */}
       <div>
-        <div className="mb-2 flex items-center justify-end">
+        <div className="mb-2 flex flex-wrap items-center justify-end gap-2">
+          {preCleanup !== null && (
+            <button
+              type="button"
+              onClick={() => {
+                setContent(preCleanup);
+                setPreCleanup(null);
+              }}
+              disabled={isSubmitting || isCleaning}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm hover:bg-accent disabled:opacity-50"
+            >
+              <Undo2 className="h-4 w-4" />
+              元に戻す
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleCleanup}
+            disabled={isSubmitting || isCleaning || !content.trim()}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm hover:bg-accent disabled:opacity-50"
+            title="音声入力の誤変換・句読点・改行をAIが整えます（意味は変えません）"
+          >
+            {isCleaning ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Wand2 className="h-4 w-4" />
+            )}
+            {isCleaning ? '整えています…' : 'AIで整える'}
+          </button>
           <VoiceInputButton
             value={content}
             onValueChange={setContent}

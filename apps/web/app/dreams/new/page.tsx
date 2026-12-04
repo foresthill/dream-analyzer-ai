@@ -1,12 +1,15 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { DreamForm } from '@/components/dreams/dream-form';
 import { AnalysisLoading } from '@/components/analysis/analysis-loading';
 import { useSettingsStore } from '@/store/settings-store';
+import { useVoiceSettings } from '@/store/voice-settings-store';
+import { useStreamingSpeech } from '@/hooks/use-streaming-speech';
 import type { CreateDreamInput } from '@dream-analyzer/shared-types';
 import { streamAnalysis } from '@/lib/analyze-stream-client';
+import { Markdown } from '@/components/ui/markdown';
 
 type Phase = 'form' | 'analyzing' | 'finishing' | 'done' | 'error';
 
@@ -19,6 +22,10 @@ export default function NewDreamPage() {
   const [savedDreamId, setSavedDreamId] = useState<string | null>(null);
   const [isPartial, setIsPartial] = useState(false);
   const { modelConfig, fetchSettings } = useSettingsStore();
+  const readAloudWhileStreaming = useVoiceSettings((s) => s.readAloudWhileStreaming);
+  const setReadAloudWhileStreaming = useVoiceSettings((s) => s.setReadAloudWhileStreaming);
+  const streamSpeech = useStreamingSpeech();
+  const lastTextRef = useRef('');
 
   // ページ読み込み時にサーバーから設定を取得
   useEffect(() => {
@@ -46,18 +53,28 @@ export default function NewDreamPage() {
       if (startAnalysis) {
         setPhase('analyzing');
         setStreamText('');
+        streamSpeech.reset();
+        lastTextRef.current = '';
         const result = await streamAnalysis(
           {
             dreamId: data.id,
             provider: modelConfig.provider,
             model: modelConfig.model,
           },
-          (text) => setStreamText(text)
+          (text) => {
+            setStreamText(text);
+            lastTextRef.current = text;
+            // 設定で「ストリーミング中も読み上げる」がONなら、流れてきた文を順に読む
+            if (useVoiceSettings.getState().readAloudWhileStreaming) {
+              streamSpeech.feed(text);
+            }
+          }
         );
 
         // 分析が最後まで完了しなかった場合は、黙って遷移せずに知らせる。
         // 夢そのものは保存済みなので、詳細ページから分析だけやり直せる。
         if (!result.ok) {
+          streamSpeech.stop();
           setIsPartial(false);
           setErrorMessage(
             result.error ||
@@ -71,6 +88,7 @@ export default function NewDreamPage() {
         // 時間切れで途中保存された場合。本文は途中まで・メタ情報（シンボル等）は
         // 空のことが多いので、黙って遷移せず「途中保存」であることを知らせる。
         if (result.partial) {
+          streamSpeech.stop();
           setIsPartial(true);
           setErrorMessage(
             '時間内に生成が終わらず、途中までの内容で保存しました（シンボルやテーマなどが欠けていることがあります）。より速いモデル（例: Sonnet系）でやり直すと、最後まで入ることが多いです。'
@@ -79,6 +97,11 @@ export default function NewDreamPage() {
           setIsSubmitting(false);
           return;
         }
+        // 読み上げON時は、最後の句点が無い末尾も読んで締める
+        if (useVoiceSettings.getState().readAloudWhileStreaming) {
+          streamSpeech.flush(lastTextRef.current);
+        }
+
         // 分析成功。自動では遷移せず、リアルタイム表示をそのまま“完成版”として残す。
         // 読んでいる途中で勝手にページが切り替わって体験が途切れるのを防ぐ。
         // 続きは本人の意思で「詳しく見る／ホームへ」。
@@ -156,7 +179,7 @@ export default function NewDreamPage() {
         </div>
         <div className="rounded-lg border border-border bg-background p-4">
           <div className="mb-2 text-xs font-medium text-muted-foreground">分析結果</div>
-          <div className="whitespace-pre-wrap text-sm leading-relaxed">{streamText}</div>
+          <Markdown>{streamText}</Markdown>
         </div>
         <div className="flex flex-wrap gap-3">
           {savedDreamId && (
@@ -188,11 +211,26 @@ export default function NewDreamPage() {
     const finishing = phase === 'finishing';
     return (
       <div className="mx-auto max-w-2xl space-y-6">
-        <div>
-          <h1 className="text-3xl font-bold">夢を記録</h1>
-          <p className="text-muted-foreground">
-            {finishing ? '分析が完了しました。結果を表示します…' : '夢が保存されました。AIが分析しています…'}
-          </p>
+        <div className="space-y-3">
+          <div>
+            <h1 className="text-3xl font-bold">夢を記録</h1>
+            <p className="text-muted-foreground">
+              {finishing ? '分析が完了しました。結果を表示します…' : '夢が保存されました。AIが分析しています…'}
+            </p>
+          </div>
+          {!finishing && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !readAloudWhileStreaming;
+                setReadAloudWhileStreaming(next);
+                if (!next) streamSpeech.stop();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+            >
+              {readAloudWhileStreaming ? '🔊 読み上げながら: ON' : '🔇 読み上げながら: OFF'}
+            </button>
+          )}
         </div>
         {streamText ? (
           <div className="rounded-lg border border-border bg-background p-4">

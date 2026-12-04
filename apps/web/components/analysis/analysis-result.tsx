@@ -2,6 +2,7 @@
 
 import { SymbolTag } from './symbol-tag';
 import { TextToSpeechButton } from '@/components/voice/text-to-speech-button';
+import { Markdown } from '@/components/ui/markdown';
 
 interface AnalysisResultProps {
   analysis: {
@@ -41,58 +42,64 @@ export function AnalysisResult({ analysis }: AnalysisResultProps) {
   `.replace(/\s+/g, ' ').trim();
 
   return (
-    <div className="space-y-4 sm:space-y-6">
-      {/* モデル情報はセクション見出し側で表示するため、ここでは重複表示しない */}
-
-      {/* 全体読み上げボタン */}
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-primary/5 p-3 sm:p-4">
-        <span className="text-sm font-medium">解析結果を音声で聴く</span>
+    <div className="space-y-8">
+      {/* 全体読み上げ（軽い操作行。カードで囲わない） */}
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm text-muted-foreground">解析結果を音声で聴く</span>
         <TextToSpeechButton text={fullText} size="md" showLabel={true} />
       </div>
 
-      <div className="rounded-lg border border-border bg-background p-4 sm:p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-xl font-semibold">心理学的解釈</h2>
+      {/* 心理学的解釈（主役。記事としてMarkdown描画） */}
+      <section>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="text-lg font-bold">心理学的解釈</h2>
           <TextToSpeechButton
             text={analysis.psychologicalInterpretation}
             size="sm"
             showLabel={false}
           />
         </div>
-        <p className="whitespace-pre-wrap leading-relaxed text-muted-foreground">{analysis.psychologicalInterpretation}</p>
-      </div>
+        <Markdown>{analysis.psychologicalInterpretation}</Markdown>
+      </section>
 
-      <div className="rounded-lg border border-border bg-background p-4 sm:p-6">
-        <h2 className="mb-4 text-xl font-semibold">シンボル分析</h2>
-        <div className="space-y-3">
-          {symbols.map((symbol, index) => (
-            <div key={index} className="rounded-lg bg-secondary p-3">
-              <div className="mb-1 flex items-center gap-2">
+      {/* シンボル分析 */}
+      {symbols.length > 0 && (
+        <section className="border-t border-border pt-6">
+          <h2 className="mb-3 text-lg font-bold">シンボル分析</h2>
+          <div className="space-y-4">
+            {symbols.map((symbol, index) => (
+              <div key={index}>
                 <SymbolTag symbol={symbol.symbol} category={symbol.category} />
+                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                  {symbol.interpretation}
+                </p>
               </div>
-              <p className="text-sm text-muted-foreground">{symbol.interpretation}</p>
-            </div>
-          ))}
-        </div>
-      </div>
+            ))}
+          </div>
+        </section>
+      )}
 
-      <div className="rounded-lg border border-border bg-background p-4 sm:p-6">
-        <h2 className="mb-4 text-xl font-semibold">テーマ</h2>
-        <div className="flex flex-wrap gap-2">
-          {analysis.themes.map((theme) => (
-            <span
-              key={theme}
-              className="rounded-full bg-primary/10 px-3 py-1 text-sm text-primary"
-            >
-              {theme}
-            </span>
-          ))}
-        </div>
-      </div>
+      {/* テーマ */}
+      {analysis.themes.length > 0 && (
+        <section className="border-t border-border pt-6">
+          <h2 className="mb-3 text-lg font-bold">テーマ</h2>
+          <div className="flex flex-wrap gap-2">
+            {analysis.themes.map((theme) => (
+              <span
+                key={theme}
+                className="rounded-full bg-primary/10 px-3 py-1 text-sm text-primary"
+              >
+                {theme}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
 
-      <div className="rounded-lg border border-border bg-background p-4 sm:p-6">
-        <h2 className="mb-4 text-xl font-semibold">感情分析</h2>
-        <div className="space-y-2">
+      {/* 感情分析 */}
+      <section className="border-t border-border pt-6">
+        <h2 className="mb-3 text-lg font-bold">感情分析</h2>
+        <div className="space-y-2 text-sm">
           <p>
             <span className="text-muted-foreground">主要な感情:</span>{' '}
             <span className="font-medium">{emotionalAnalysis.primary}</span>
@@ -105,48 +112,54 @@ export function AnalysisResult({ analysis }: AnalysisResultProps) {
           )}
           <div className="flex items-center gap-2">
             <span className="text-muted-foreground">強度:</span>
-            <div className="h-2 w-32 rounded-full bg-secondary">
+            <div className="h-2 w-32 max-w-[40%] rounded-full bg-secondary">
               <div
                 className="h-2 rounded-full bg-primary"
                 style={{ width: `${emotionalAnalysis.intensity * 10}%` }}
               />
             </div>
-            <span className="text-sm">{emotionalAnalysis.intensity}/10</span>
+            <span>{emotionalAnalysis.intensity}/10</span>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div className="rounded-lg border border-border bg-background p-4 sm:p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-xl font-semibold">潜在的な意味</h2>
-          <TextToSpeechButton
-            text={analysis.underlyingMeanings.join('。')}
-            size="sm"
-            showLabel={false}
-          />
-        </div>
-        <ul className="list-inside list-disc space-y-1 text-muted-foreground">
-          {analysis.underlyingMeanings.map((meaning, index) => (
-            <li key={index}>{meaning}</li>
-          ))}
-        </ul>
-      </div>
+      {/* 潜在的な意味 */}
+      {analysis.underlyingMeanings.length > 0 && (
+        <section className="border-t border-border pt-6">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-lg font-bold">潜在的な意味</h2>
+            <TextToSpeechButton
+              text={analysis.underlyingMeanings.join('。')}
+              size="sm"
+              showLabel={false}
+            />
+          </div>
+          <ul className="ml-5 list-disc space-y-1.5 text-sm leading-relaxed text-muted-foreground">
+            {analysis.underlyingMeanings.map((meaning, index) => (
+              <li key={index}>{meaning}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-      <div className="rounded-lg border border-border bg-background p-4 sm:p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-xl font-semibold">洞察・アドバイス</h2>
-          <TextToSpeechButton
-            text={analysis.insights.join('。')}
-            size="sm"
-            showLabel={false}
-          />
-        </div>
-        <ul className="list-inside list-disc space-y-1 text-muted-foreground">
-          {analysis.insights.map((insight, index) => (
-            <li key={index}>{insight}</li>
-          ))}
-        </ul>
-      </div>
+      {/* 洞察・アドバイス */}
+      {analysis.insights.length > 0 && (
+        <section className="border-t border-border pt-6">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-lg font-bold">洞察・アドバイス</h2>
+            <TextToSpeechButton
+              text={analysis.insights.join('。')}
+              size="sm"
+              showLabel={false}
+            />
+          </div>
+          <ul className="ml-5 list-disc space-y-1.5 text-sm leading-relaxed text-muted-foreground">
+            {analysis.insights.map((insight, index) => (
+              <li key={index}>{insight}</li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

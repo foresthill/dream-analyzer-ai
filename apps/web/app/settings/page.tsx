@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useSettingsStore, type AIProvider } from '@/store/settings-store';
 import { useAvailableModels } from '@/lib/use-available-models';
+import { VoiceSettings } from '@/components/settings/voice-settings';
 
 export default function SettingsPage() {
   const { modelConfig, isLoading, isSynced, fetchSettings, saveSettings } = useSettingsStore();
@@ -112,6 +113,8 @@ export default function SettingsPage() {
             </div>
           </div>
         </div>
+
+        <VoiceSettings />
 
         <div className="rounded-lg border border-border bg-background p-4">
           <h2 className="mb-2 text-lg font-semibold">プロフィール</h2>
