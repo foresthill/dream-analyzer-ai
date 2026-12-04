@@ -17,7 +17,12 @@ export interface CreativeSeeds {
 const SYSTEM_PROMPT = `あなたは「夢」を創作のタネに変える発想のプロです。与えられた夢から、次の4方向のアイデアを日本語で簡潔に作ってください。説明や前置きは書かず、JSONのみを出力します。
 
 - novel: 小説・物語のタネ。ログライン、または印象的な一場面（2〜3文）。
-- music: 作曲AI（Suno など）に**そのまま貼れる楽曲プロンプト**。ジャンル／ムード／テンポ感／主な楽器／全体の雰囲気を並べ、最後に歌のテーマを一言。Sunoで使いやすいよう英語のスタイルタグ中心でよい。コード進行・楽譜・専門的な音楽理論は書かない。
+- music: 曲のタネ。**人が楽器や鼻歌で展開していける「種」**として、次の4つを改行で並べる（各見出しは【】付き、見出しは必ずこの順・この文言）:
+  【キー/コード進行】キーと、ループできる4〜8小節のコード進行を1〜2案（例: Aマイナー / Am - F - C - G）。ダイアトニック中心で弾きやすく。
+  【リフレイン（サビの種）】口ずさめる短いモチーフを言葉で描写（音の上下・リズム感）＋歌詞の一行案を1つ。鼻歌で再現できる具体性で。
+  【テンポ・雰囲気・楽器】BPMの目安、ムード、主な楽器を一言ずつ。
+  【Suno用プロンプト】作曲AI（Suno等）にそのまま貼れる英語スタイルタグ中心のプロンプト（ジャンル/ムード/テンポ/楽器/雰囲気）。
+  ※あくまで発想の種。完成品ではなく、人が触って広げられる余白を残す。
 - game: ゲームのタネ。世界観＋コアとなる遊び/仕掛け（2〜3文）。
 - visual: 1枚絵・アートのディレクション。画風・構図・主なモチーフ（2〜3文）。
 
@@ -70,7 +75,7 @@ export async function generateCreativeSeeds(
     const client = new Anthropic({ apiKey });
     const res = await client.messages.create({
       model,
-      max_tokens: 1500,
+      max_tokens: 2000,
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: userContent }],
     });
@@ -86,7 +91,7 @@ export async function generateCreativeSeeds(
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model,
-      max_tokens: 1500,
+      max_tokens: 2000,
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'user', content: userContent },

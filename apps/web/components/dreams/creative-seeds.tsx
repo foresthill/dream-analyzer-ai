@@ -13,7 +13,7 @@ interface Seeds {
 
 const CARDS: { key: keyof Seeds; label: string; emoji: string; note?: string }[] = [
   { key: 'novel', label: '小説・物語のタネ', emoji: '📖' },
-  { key: 'music', label: '曲のタネ', emoji: '🎵', note: 'Suno などの作曲AIにそのまま貼れます' },
+  { key: 'music', label: '曲のタネ', emoji: '🎵', note: 'キー/コード進行・リフレイン・Suno用プロンプト入り（ギターや鼻歌の種に）' },
   { key: 'game', label: 'ゲームのタネ', emoji: '🎮' },
   { key: 'visual', label: 'ビジュアルのタネ', emoji: '🎨' },
 ];
