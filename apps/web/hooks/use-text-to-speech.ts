@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useVoiceSettings } from '@/store/voice-settings-store';
+import { stripMarkdown } from '@/lib/strip-markdown';
 
 export interface UseTextToSpeechOptions {
   /** 言語コード（デフォルト: 日本語） */
@@ -174,12 +175,14 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}): UseTextTo
   }, [isSupported, language, effectiveRate, pitch, storedVoiceURI, acquireWakeLock, releaseWakeLock]);
 
   const speak = useCallback((text: string) => {
-    fullTextRef.current = text;
+    // Markdown の記号（**, ## など）をそのまま読み上げないよう、地の文に整える
+    const clean = stripMarkdown(text);
+    fullTextRef.current = clean;
     charIndexRef.current = 0;
     setProgress(0);
     setIsInterrupted(false);
     endedNaturallyRef.current = false;
-    speakFromIndex(text, 0);
+    speakFromIndex(clean, 0);
   }, [speakFromIndex]);
 
   const stop = useCallback(() => {

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { useVoiceSettings } from '@/store/voice-settings-store';
+import { stripMarkdown } from '@/lib/strip-markdown';
 
 /**
  * ストリーミング表示に合わせて「新しく完成した文」だけを順に読み上げる。
@@ -25,7 +26,8 @@ export function useStreamingSpeech() {
   const enqueue = useCallback(
     (text: string) => {
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-      const clean = text.replace(/\s+/g, ' ').trim();
+      // Markdown 記号を読み上げないよう地の文に整える
+      const clean = stripMarkdown(text).replace(/\s+/g, ' ').trim();
       if (!clean) return;
       const u = new SpeechSynthesisUtterance(clean);
       u.lang = 'ja-JP';
@@ -73,6 +75,19 @@ export function useStreamingSpeech() {
     spokenLenRef.current = 0;
   }, []);
 
+  // iOS Safari は「ユーザー操作の中で一度 speak する」まで自動再生をブロックする。
+  // トグルONの瞬間（クリック内）に無音を一度流して、以降の自動読み上げを解禁する。
+  const prime = useCallback(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      window.speechSynthesis.speak(u);
+    } catch {
+      // 失敗しても致命的ではない
+    }
+  }, []);
+
   // アンマウント時は読み上げを止める（別ページへ遷移したら黙る）
   useEffect(
     () => () => {
@@ -83,5 +98,5 @@ export function useStreamingSpeech() {
     []
   );
 
-  return { feed, flush, stop, reset };
+  return { feed, flush, stop, reset, prime };
 }
