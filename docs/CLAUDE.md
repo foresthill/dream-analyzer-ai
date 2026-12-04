@@ -28,6 +28,17 @@
 - **モデル選択**: Settings画面で選択可能
 - **日付**: 2025-11-26
 
+## Vercel 運用メモ
+
+### Blob ストア（夢の画像保存）
+- **保存先**: Vercel Blob。コードは `BLOB_READ_WRITE_TOKEN` を読む（@vercel/blob の既定）。
+- **ストアの削除場所**: Vercel → Storage → 対象ストア → **Settings** → 最下部の Danger Zone にある **Delete Store**（同じ並びに Transfer Store / Rotate Credentials）。
+- **アクセス種別は作成時に固定**（public / private は後から変更不可）。公開・共有したい画像は **public ストア**を使う。
+- **接続時の Env Variable Prefix**: public ストアは既定の `BLOB` のまま接続する（カスタムにすると `○○_BLOB_READ_WRITE_TOKEN` になりコードが読めない）。将来、非公開ストアを併用する場合は別プレフィックス（例: `PRIVATE_BLOB`）にする。
+- **env 変更の反映**: 環境変数は**次のデプロイから有効**。main への push / マージで自動再デプロイされるので、それがそのまま反映のトリガーになる。
+- **画像生成プロバイダー**: OpenRouter 経由（`OPENROUTER_API_KEY` を流用、OpenAI アカウント不要）。既定モデル `google/gemini-2.5-flash-image`、`DREAM_IMAGE_MODEL` で差し替え可。
+- **日付**: 2026-12-04
+
 ### レンダリング戦略
 - **データベース接続ページ**: 動的レンダリング (`force-dynamic`)
 - **理由**: ビルド時にDATABASE_URL不要にするため
