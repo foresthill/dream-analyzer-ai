@@ -12,6 +12,7 @@ const navigation = [
   { name: 'インサイト', href: '/insights', icon: '📊' },
   { name: 'シンボル辞典', href: '/symbols', icon: '📖' },
   { name: '神話ワールドブック', href: '/worldbook', icon: '🌌' },
+  { name: '家族の物語世界', href: '/family-saga', icon: '📖' },
   { name: '夢を見た人', href: '/dreamers', icon: '👥' },
   { name: '共有', href: '/shared', icon: '🔗' },
   { name: 'AIログ', href: '/logs', icon: '🧾' },
