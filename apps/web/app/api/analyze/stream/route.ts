@@ -113,21 +113,7 @@ export async function POST(request: Request) {
           throw new Error('分析結果を生成できませんでした');
         }
 
-        // 動作ログ（成功／部分保存）
-        await recordAiLog({
-          userId,
-          operation: 'ANALYZE',
-          provider,
-          model: analyzer['model'],
-          prompt: promptForLog(),
-          response: rawResponse,
-          status: 'SUCCESS',
-          promptTokens: usage.promptTokens,
-          completionTokens: usage.completionTokens,
-          latencyMs,
-          dreamId: dream.id,
-        });
-
+        // 先に分析を保存し、すぐ「完了」を送る（＝ボタン表示を待たせない）。
         const analysis = await persistAnalysis({
           dreamId: dream.id,
           provider,
@@ -136,6 +122,26 @@ export async function POST(request: Request) {
         });
 
         send({ type: 'done', analysisId: analysis.id, partial });
+
+        // 動作ログ（プロンプト全文・応答全文を書くため重い）は完了通知の後に記録する。
+        // クライアントは done で処理を終えるので、この時間は体感の待ちに含まれない。
+        try {
+          await recordAiLog({
+            userId,
+            operation: 'ANALYZE',
+            provider,
+            model: analyzer['model'],
+            prompt: promptForLog(),
+            response: rawResponse,
+            status: 'SUCCESS',
+            promptTokens: usage.promptTokens,
+            completionTokens: usage.completionTokens,
+            latencyMs,
+            dreamId: dream.id,
+          });
+        } catch {
+          // ログ記録の失敗は致命的でない（分析は保存済み）ため無視
+        }
       } catch (aiError) {
         const detail = aiError instanceof Error ? aiError.message : String(aiError);
         // 動作ログ（エラー）
