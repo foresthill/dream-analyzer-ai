@@ -11,6 +11,7 @@ const navigation = [
   { name: '分析履歴', href: '/analysis', icon: '🔍' },
   { name: 'インサイト', href: '/insights', icon: '📊' },
   { name: 'シンボル辞典', href: '/symbols', icon: '📖' },
+  { name: '神話ワールドブック', href: '/worldbook', icon: '🌌' },
   { name: '夢を見た人', href: '/dreamers', icon: '👥' },
   { name: '共有', href: '/shared', icon: '🔗' },
   { name: 'AIログ', href: '/logs', icon: '🧾' },
