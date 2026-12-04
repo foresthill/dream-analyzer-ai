@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { formatDate } from '@/lib/utils';
 import { DreamDetail } from '@/components/dreams/dream-detail';
+import { DreamImage } from '@/components/dreams/dream-image';
 import { AnalysisResult } from '@/components/analysis/analysis-result';
 import { AnalysisChat } from '@/components/analysis/analysis-chat';
 import { AnalyzeButton } from '@/components/dreams/analyze-button';
@@ -60,6 +61,9 @@ export default async function DreamPage({ params }: DreamPageProps) {
           <ShareButton dreamId={dream.id} targetLabel={dream.title} />
         </div>
       </div>
+
+      {/* 夢のイメージ画像（任意生成） */}
+      <DreamImage dreamId={dream.id} initialUrl={dream.imageUrl} />
 
       {/* 分析結果（最優先・上に表示。各結果の下にその結果へのチャット） */}
       {dream.analyses.length > 0 && (

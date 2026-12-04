@@ -118,6 +118,9 @@ model Dream {
   wakeTime     DateTime?
   tags         String[]
 
+  // 生成画像（夢のイメージ。Vercel Blob のURL）
+  imageUrl String?
+
   // 分析
   analyzed  Boolean        @default(false)
   analyses  DreamAnalysis[]
