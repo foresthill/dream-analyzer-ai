@@ -22,10 +22,12 @@ export async function POST(request: Request) {
   }
   const userId = session.user.id;
 
-  const { dreamId, provider: userProvider, model: userModel } = await request.json();
+  const { dreamId, provider: userProvider, model: userModel, detail } = await request.json();
   if (!dreamId) {
     return NextResponse.json({ error: 'Dream ID is required' }, { status: 400 });
   }
+  const detailLevel: 'short' | 'normal' | 'detailed' =
+    detail === 'short' || detail === 'detailed' ? detail : 'normal';
 
   const dream = await prisma.dream.findFirst({
     where: { id: dreamId, userId },
@@ -54,6 +56,7 @@ export async function POST(request: Request) {
       characters: dream.characters,
     },
     userContext: userContext || undefined,
+    detailLevel,
   };
 
   const encoder = new TextEncoder();

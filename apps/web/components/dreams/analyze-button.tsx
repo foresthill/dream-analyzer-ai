@@ -6,6 +6,7 @@ import { AVAILABLE_MODELS, useSettingsStore, type AIProvider } from '@/store/set
 import { AnalysisLoading } from '@/components/analysis/analysis-loading';
 import { streamAnalysis } from '@/lib/analyze-stream-client';
 import { useAvailableModels } from '@/lib/use-available-models';
+import { useAnalysisPref } from '@/store/analysis-pref-store';
 import { Markdown } from '@/components/ui/markdown';
 
 interface Analysis {
@@ -24,6 +25,7 @@ export function AnalyzeButton({ dreamId, existingAnalyses }: AnalyzeButtonProps)
   const router = useRouter();
   const { modelConfig } = useSettingsStore();
   const { models } = useAvailableModels();
+  const analysisDetail = useAnalysisPref((s) => s.detail);
   const [selectedProvider, setSelectedProvider] = useState<AIProvider>('anthropic');
   const [selectedModel, setSelectedModel] = useState<string>(AVAILABLE_MODELS.anthropic[0].value);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -65,7 +67,7 @@ export function AnalyzeButton({ dreamId, existingAnalyses }: AnalyzeButtonProps)
 
     try {
       const { ok, error: streamErr, partial } = await streamAnalysis(
-        { dreamId, provider: selectedProvider, model: selectedModel },
+        { dreamId, provider: selectedProvider, model: selectedModel, detail: analysisDetail },
         (text) => setStreamText(text)
       );
       if (!ok) {

@@ -4,10 +4,12 @@ import { useEffect, useState } from 'react';
 import { useSettingsStore, type AIProvider } from '@/store/settings-store';
 import { useAvailableModels } from '@/lib/use-available-models';
 import { VoiceSettings } from '@/components/settings/voice-settings';
+import { useAnalysisPref, ANALYSIS_DETAIL_OPTIONS } from '@/store/analysis-pref-store';
 
 export default function SettingsPage() {
   const { modelConfig, isLoading, isSynced, fetchSettings, saveSettings } = useSettingsStore();
   const { models } = useAvailableModels();
+  const { detail, setDetail } = useAnalysisPref();
   const [showSaved, setShowSaved] = useState(false);
 
   // ページ読み込み時にサーバーから設定を取得
@@ -112,6 +114,32 @@ export default function SettingsPage() {
               </p>
             </div>
           </div>
+        </div>
+
+        <div className="rounded-lg border border-border bg-background p-6">
+          <h2 className="mb-1 text-lg font-semibold">分析の詳しさ・文体</h2>
+          <p className="mb-4 text-sm text-muted-foreground">
+            分析結果の長さと読みやすさを選べます（この端末に保存されます）。
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {ANALYSIS_DETAIL_OPTIONS.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                onClick={() => setDetail(o.value)}
+                className={`rounded-full border px-4 py-1.5 text-sm transition-colors ${
+                  detail === o.value
+                    ? 'border-primary bg-primary/10 font-medium text-primary'
+                    : 'border-border hover:bg-accent'
+                }`}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {ANALYSIS_DETAIL_OPTIONS.find((o) => o.value === detail)?.hint}
+          </p>
         </div>
 
         <VoiceSettings />
