@@ -2,6 +2,7 @@ import { prisma } from '@/lib/db';
 import { auth } from '@/auth';
 import { redirect } from 'next/navigation';
 import { DreamCalendar } from '@/components/calendar/dream-calendar';
+import { CalendarFeeds } from '@/components/calendar/calendar-feeds';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,8 @@ export default async function CalendarPage() {
       </div>
 
       <DreamCalendar dreams={dreams} />
+
+      <CalendarFeeds />
     </div>
   );
 }
