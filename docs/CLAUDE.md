@@ -58,6 +58,7 @@
 - [x] 家族の夢で一つの物語世界（アカウント内の複数ドリーマー）※/family-saga。複数ドリーマーを選び一つのsagaに編む。全てuserIdで絞る（分析の文脈分離とは別の、持ち主による明示的合成）
 - [x] 夢 → 環境音 ※詳細ページ「夢の環境音」。Stability AI Stable Audio で生成しBlob保存。要 STABILITY_API_KEY。歌モノはSuno用プロンプト出力に任せる
 - [x] 夢 → 遊べる（選択肢ノベル）※詳細ページ「夢を遊ぶ」。分岐ノード(9-13)をAI生成→壊れた参照を除去して検証→ブラウザ内でプレイ。localStorageキャッシュ
+- [x] カレンダー購読（エクスポート専用ICSフィード）※/calendar に購読URL。`/api/calendar/dreams.ics?t=<HMACトークン>[&d=<dreamerId>]`。書き出しのみ（相手の予定は読まない）。ドリーマー別フィードで色分け可。Google/Obsidian 共通。トークンはAUTH_SECRETでHMAC（dcal_名前空間、マイグレーション不要）。双方向同期(Google OAuth)は採用せず
 - **日付**: 2026-12-04
 
 ## TODO
