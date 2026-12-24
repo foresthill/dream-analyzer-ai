@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { auth } from '@/auth';
+import { aiErrorResponse } from '@/lib/ai-errors';
 import { generateMorningPrompt } from '@/lib/morning-prompt';
 
 export const runtime = 'nodejs';
@@ -33,7 +34,6 @@ export async function POST(request: Request) {
     );
     return NextResponse.json({ prompt, dream: { id: dream.id, title: dream.title } });
   } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e);
-    return NextResponse.json({ error: 'お題の生成に失敗しました', detail }, { status: 500 });
+    return aiErrorResponse(e, 'お題の生成に失敗しました。しばらくしてから再度お試しください。', '[morning-prompt]');
   }
 }

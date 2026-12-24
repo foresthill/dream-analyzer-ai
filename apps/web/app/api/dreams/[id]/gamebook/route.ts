@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { auth } from '@/auth';
+import { aiErrorResponse } from '@/lib/ai-errors';
 import { generateGamebook } from '@/lib/dream-gamebook';
 
 export const runtime = 'nodejs';
@@ -30,7 +31,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     );
     return NextResponse.json({ gamebook });
   } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e);
-    return NextResponse.json({ error: 'ゲームブックの生成に失敗しました', detail }, { status: 500 });
+    return aiErrorResponse(e, 'ゲームブックの生成に失敗しました。しばらくしてから再度お試しください。', '[gamebook]');
   }
 }

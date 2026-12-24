@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
+import { aiErrorResponse } from '@/lib/ai-errors';
 import { cleanupTranscript } from '@/lib/transcript-cleanup';
 
 export const runtime = 'nodejs';
@@ -25,10 +26,6 @@ export async function POST(request: Request) {
     const cleaned = await cleanupTranscript(text, provider);
     return NextResponse.json({ text: cleaned });
   } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e);
-    return NextResponse.json(
-      { error: 'テキストの整形に失敗しました', detail },
-      { status: 500 }
-    );
+    return aiErrorResponse(e, 'テキストの整形に失敗しました。しばらくしてから再度お試しください。', '[transcript-cleanup]');
   }
 }

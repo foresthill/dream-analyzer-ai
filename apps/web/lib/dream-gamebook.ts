@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { resolveProviderConfig } from './analyze-shared';
+import { aiErrorFromResponse } from './ai-errors';
 
 // ゲームブック生成は構成力がほしいので賢めのモデルを使う（頻度は低い）。
 const GAMEBOOK_MODEL: Record<'anthropic' | 'openrouter', string> = {
@@ -141,7 +142,7 @@ export async function generateGamebook(
     });
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
-      throw new Error(`OpenRouter API error: ${res.status} ${detail}`.trim());
+      throw aiErrorFromResponse('OpenRouter', res.status, detail);
     }
     const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
     out = json.choices?.[0]?.message?.content ?? '';

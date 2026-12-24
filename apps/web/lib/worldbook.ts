@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { resolveProviderConfig } from './analyze-shared';
+import { aiErrorFromResponse } from './ai-errors';
 
 // ワールドブックは世界観をまとめる作業。質がほしいので賢めのモデルを使う（頻度は低い）。
 const WORLDBOOK_MODEL: Record<'anthropic' | 'openrouter', string> = {
@@ -186,7 +187,7 @@ export async function generateWorldbook(
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
-    throw new Error(`OpenRouter API error: ${res.status} ${detail}`.trim());
+    throw aiErrorFromResponse('OpenRouter', res.status, detail);
   }
   const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
   return parseWorldbook(json.choices?.[0]?.message?.content ?? '');

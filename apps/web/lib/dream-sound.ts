@@ -1,4 +1,5 @@
 import { put } from '@vercel/blob';
+import { aiErrorFromResponse } from './ai-errors';
 
 interface DreamForSound {
   id: string;
@@ -107,7 +108,8 @@ export async function generateAndStoreDreamSound(
 
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
-    throw new DreamSoundError(`Stable Audio API error: ${res.status} ${detail}`.trim(), 'api');
+    // 生レスポンス(detail)はログ専用。ユーザーには原因別の安全文言を返す。
+    throw aiErrorFromResponse('Stable Audio', res.status, detail, '環境音の生成に失敗しました。しばらくしてから再度お試しください。');
   }
 
   const buffer = Buffer.from(await res.arrayBuffer());

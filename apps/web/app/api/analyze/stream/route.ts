@@ -158,10 +158,10 @@ export async function POST(request: Request) {
           errorMessage: detail,
           dreamId: dream.id,
         });
+        // detail(AIの生エラー)はサーバーログ(recordAiLog)のみ。クライアントには友好的な文言だけ送る。
         send({
           type: 'error',
           error: friendlyAiError(detail, provider, analyzer['model']),
-          detail,
         });
       } finally {
         clearTimeout(budgetTimer);

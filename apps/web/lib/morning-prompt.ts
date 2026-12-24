@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { resolveProviderConfig } from './analyze-shared';
+import { aiErrorFromResponse } from './ai-errors';
 
 // お題は短く・毎朝気軽に。速いモデルで十分。
 const PROMPT_MODEL: Record<'anthropic' | 'openrouter', string> = {
@@ -90,7 +91,7 @@ export async function generateMorningPrompt(
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
-    throw new Error(`OpenRouter API error: ${res.status} ${detail}`.trim());
+    throw aiErrorFromResponse('OpenRouter', res.status, detail);
   }
   const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
   return parsePrompt(json.choices?.[0]?.message?.content ?? '');

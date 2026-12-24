@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { auth } from '@/auth';
-import { generateAndStoreDreamImage, DreamImageError } from '@/lib/dream-image';
+import { generateAndStoreDreamImage } from '@/lib/dream-image';
+import { aiErrorResponse } from '@/lib/ai-errors';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -33,11 +34,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     await prisma.dream.update({ where: { id: dream.id }, data: { imageUrl } });
     return NextResponse.json({ imageUrl });
   } catch (e) {
-    if (e instanceof DreamImageError) {
-      const status = e.kind === 'moderation' ? 422 : 500;
-      return NextResponse.json({ error: e.message, kind: e.kind }, { status });
-    }
-    const detail = e instanceof Error ? e.message : String(e);
-    return NextResponse.json({ error: '画像の生成に失敗しました', detail }, { status: 500 });
+    // 詳細(プロバイダの生レスポンス等)はサーバーログのみ。クライアントには安全な文言だけ返す。
+    return aiErrorResponse(e, '画像の生成に失敗しました。しばらくしてから再度お試しください。', '[dream-image]');
   }
 }

@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { resolveProviderConfig } from './analyze-shared';
+import { aiErrorFromResponse } from './ai-errors';
 
 // 詩は言葉のセンスがほしいので、そこそこ賢いモデルを使う（頻度は低い）。
 const POETRY_MODEL: Record<'anthropic' | 'openrouter', string> = {
@@ -95,7 +96,7 @@ export async function generatePoetry(
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
-    throw new Error(`OpenRouter API error: ${res.status} ${detail}`.trim());
+    throw aiErrorFromResponse('OpenRouter', res.status, detail);
   }
   const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
   return parsePoetry(json.choices?.[0]?.message?.content ?? '');

@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { resolveProviderConfig } from './analyze-shared';
+import { aiErrorFromResponse } from './ai-errors';
 import { aggregateMotifs, type DreamMotifs, type MotifCount } from './worldbook';
 
 // 物語世界を編む作業。質がほしいので賢めのモデルを使う（頻度は低い）。
@@ -152,7 +153,7 @@ export async function generateFamilySaga(
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
-    throw new Error(`OpenRouter API error: ${res.status} ${detail}`.trim());
+    throw aiErrorFromResponse('OpenRouter', res.status, detail);
   }
   const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
   return parseSaga(json.choices?.[0]?.message?.content ?? '');

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { auth } from '@/auth';
+import { aiErrorResponse } from '@/lib/ai-errors';
 import { generatePoetry } from '@/lib/dream-poetry';
 import { getMoodLabel } from '@dream-analyzer/dream-core';
 import type { DreamMood } from '@dream-analyzer/shared-types';
@@ -34,7 +35,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     );
     return NextResponse.json({ poetry });
   } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e);
-    return NextResponse.json({ error: '詩の生成に失敗しました', detail }, { status: 500 });
+    return aiErrorResponse(e, '詩の生成に失敗しました。しばらくしてから再度お試しください。', '[poetry]');
   }
 }
