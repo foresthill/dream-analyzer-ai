@@ -19,9 +19,15 @@ const NO_TEXT_RULE = '1枚のイラストとして描く。画像内に文字や
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
 export class DreamImageError extends Error {
+  /**
+   * @param message      詳細メッセージ。サーバーログ専用（プロバイダの生レスポンス等を含みうる）。
+   * @param kind         エラー種別。API ルートのステータス決定とUIの出し分けに使う。
+   * @param userMessage  エンドユーザーに表示してよい安全な文言。生のAPIレスポンスやJSONは絶対に含めない。
+   */
   constructor(
     message: string,
-    public kind: 'no_key' | 'moderation' | 'api' | 'upload' = 'api'
+    public kind: 'no_key' | 'moderation' | 'api' | 'billing' | 'rate_limit' | 'upload' = 'api',
+    public userMessage: string = '画像の生成に失敗しました。しばらくしてから再度お試しください。'
   ) {
     super(message);
   }
@@ -104,7 +110,32 @@ async function requestImage(
     if (res.status === 400 && /safety|moderation|content policy|blocked|prohibited/i.test(detail)) {
       return null;
     }
-    throw new DreamImageError(`OpenRouter image API error: ${res.status} ${detail}`.trim(), 'api');
+    // プロバイダの生レスポンス(detail)は message に残してサーバーログ専用にし、
+    // userMessage にはユーザー向けの安全な文言だけを入れる（生JSONを画面に出さない）。
+    const logMessage = `OpenRouter image API error: ${res.status} ${detail}`.trim();
+    const isCredits = /credit|balance|insufficient|payment required/i.test(detail);
+    if (res.status === 402 || isCredits) {
+      throw new DreamImageError(
+        logMessage,
+        'billing',
+        'ただいま画像生成を一時的にご利用いただけません。時間をおいて再度お試しください。'
+      );
+    }
+    if (res.status === 401 || res.status === 403) {
+      throw new DreamImageError(
+        logMessage,
+        'no_key',
+        '画像生成が利用できない設定になっています。管理者にお問い合わせください。'
+      );
+    }
+    if (res.status === 429) {
+      throw new DreamImageError(
+        logMessage,
+        'rate_limit',
+        'アクセスが集中しています。少し時間をおいてから再度お試しください。'
+      );
+    }
+    throw new DreamImageError(logMessage, 'api');
   }
 
   const json = (await res.json()) as {
@@ -124,7 +155,11 @@ export async function generateAndStoreDreamImage(
 ): Promise<string> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
-    throw new DreamImageError('OPENROUTER_API_KEY is not configured', 'no_key');
+    throw new DreamImageError(
+      'OPENROUTER_API_KEY is not configured',
+      'no_key',
+      '画像生成が利用できない設定になっています。管理者にお問い合わせください。'
+    );
   }
   const model = process.env.DREAM_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
 
@@ -142,15 +177,18 @@ export async function generateAndStoreDreamImage(
   }
 
   if (!dataUrl) {
-    throw new DreamImageError(
-      'この夢は画像にできませんでした（内容によっては安全ポリシーで生成されないことがあります）。もう一度試すか、別の夢でお試しください。',
-      'moderation'
-    );
+    const moderationMsg =
+      'この夢は画像にできませんでした（内容によっては安全ポリシーで生成されないことがあります）。もう一度試すか、別の夢でお試しください。';
+    throw new DreamImageError(moderationMsg, 'moderation', moderationMsg);
   }
 
   const m = dataUrl.match(/^data:(image\/[\w.+-]+);base64,(.+)$/s);
   if (!m) {
-    throw new DreamImageError('画像データの形式を解釈できませんでした', 'api');
+    throw new DreamImageError(
+      'image data URL could not be parsed',
+      'api',
+      '画像の生成に失敗しました。しばらくしてから再度お試しください。'
+    );
   }
   const mime = m[1].toLowerCase();
   const buffer = Buffer.from(m[2], 'base64');
@@ -165,8 +203,9 @@ export async function generateAndStoreDreamImage(
     return url;
   } catch (e) {
     throw new DreamImageError(
-      `画像の保存に失敗しました: ${e instanceof Error ? e.message : String(e)}`,
-      'upload'
+      `blob upload failed: ${e instanceof Error ? e.message : String(e)}`,
+      'upload',
+      '画像の保存に失敗しました。しばらくしてから再度お試しください。'
     );
   }
 }

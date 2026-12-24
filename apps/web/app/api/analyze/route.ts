@@ -79,10 +79,10 @@ export async function POST(request: Request) {
         errorMessage: detail,
         dreamId: dream.id,
       });
+      // detail(AIの生エラー)はサーバーログ(recordAiLog)のみ。クライアントには友好的な文言だけ返す。
       return NextResponse.json(
         {
           error: friendlyAiError(detail, provider, analyzer['model']),
-          detail,
           provider,
           model: analyzer['model'],
         },
@@ -115,9 +115,8 @@ export async function POST(request: Request) {
     return NextResponse.json(analysis);
   } catch (error) {
     console.error('Error analyzing dream:', error);
-    const detail = error instanceof Error ? error.message : String(error);
     return NextResponse.json(
-      { error: '夢の分析中に予期しないエラーが発生しました。', detail },
+      { error: '夢の分析中に予期しないエラーが発生しました。' },
       { status: 500 }
     );
   }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { auth } from '@/auth';
+import { aiErrorResponse } from '@/lib/ai-errors';
 import { generateCreativeSeeds } from '@/lib/creative-seeds';
 
 export const runtime = 'nodejs';
@@ -30,7 +31,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     );
     return NextResponse.json({ seeds });
   } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e);
-    return NextResponse.json({ error: '創作のタネの生成に失敗しました', detail }, { status: 500 });
+    return aiErrorResponse(e, '創作のタネの生成に失敗しました。しばらくしてから再度お試しください。', '[creative-seeds]');
   }
 }

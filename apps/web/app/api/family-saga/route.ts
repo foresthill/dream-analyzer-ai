@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { auth } from '@/auth';
+import { aiErrorResponse } from '@/lib/ai-errors';
 import { generateFamilySaga, type DreamerBundle } from '@/lib/family-saga';
 
 export const runtime = 'nodejs';
@@ -71,7 +72,6 @@ export async function POST(request: Request) {
     const participants = bundles.map((b) => ({ name: b.name, dreamCount: b.dreams.length }));
     return NextResponse.json({ saga, participants });
   } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e);
-    return NextResponse.json({ error: '物語世界の生成に失敗しました', detail }, { status: 500 });
+    return aiErrorResponse(e, '物語世界の生成に失敗しました。しばらくしてから再度お試しください。', '[family-saga]');
   }
 }

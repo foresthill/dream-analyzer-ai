@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { auth } from '@/auth';
+import { aiErrorResponse } from '@/lib/ai-errors';
 import { aggregateMotifs, generateWorldbook } from '@/lib/worldbook';
 
 export const runtime = 'nodejs';
@@ -66,7 +67,6 @@ export async function POST(request: Request) {
     );
     return NextResponse.json({ worldbook, motifs, dreamerName: dreamer.name });
   } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e);
-    return NextResponse.json({ error: 'ワールドブックの生成に失敗しました', detail }, { status: 500 });
+    return aiErrorResponse(e, 'ワールドブックの生成に失敗しました。しばらくしてから再度お試しください。', '[worldbook]');
   }
 }
