@@ -1,5 +1,6 @@
 import { put } from '@vercel/blob';
 import { aiErrorFromResponse } from './ai-errors';
+import { fastComplete } from './ai/text';
 
 interface DreamForSound {
   id: string;
@@ -12,9 +13,6 @@ interface DreamForSound {
 // Stability AI Stable Audio（環境音・アンビエント生成）。
 const STABILITY_URL = 'https://api.stability.ai/v2beta/audio/stable-audio-2/text-to-audio';
 const DEFAULT_SOUND_MODEL = process.env.DREAM_SOUND_MODEL || 'stable-audio-2';
-// 夢→英語アンビエントプロンプトへの書き換えに使う軽量テキストモデル（OpenRouter）。
-const PROMPT_MODEL = process.env.DREAM_SOUND_PROMPT_MODEL || 'google/gemini-2.5-flash';
-const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
 // 既定の長さ（秒）。Vercel Hobby の関数タイムアウト(60s)に収まるよう控えめに。
 const DEFAULT_DURATION = 45;
@@ -37,8 +35,7 @@ function fallbackPrompt(dream: DreamForSound): string {
  * 夢の内容を、Stable Audio 向けの英語アンビエント・サウンドプロンプトに書き換える。
  * 歌モノではなく「環境音／アンビエント」になるよう誘導する。失敗時はフォールバック。
  */
-async function buildAmbientPrompt(dream: DreamForSound, openrouterKey?: string): Promise<string> {
-  if (!openrouterKey) return fallbackPrompt(dream);
+async function buildAmbientPrompt(dream: DreamForSound): Promise<string> {
   const system =
     'You write concise prompts for the Stable Audio music/sound model. ' +
     'Turn the given dream into a short ENGLISH prompt for an AMBIENT SOUNDSCAPE (not a song with vocals). ' +
@@ -54,22 +51,8 @@ async function buildAmbientPrompt(dream: DreamForSound, openrouterKey?: string):
     .join('\n');
 
   try {
-    const res = await fetch(OPENROUTER_URL, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${openrouterKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: PROMPT_MODEL,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ],
-        max_tokens: 300,
-        reasoning: { enabled: false },
-      }),
-    });
-    if (!res.ok) return fallbackPrompt(dream);
-    const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    const out = (json.choices?.[0]?.message?.content ?? '').trim();
+    // 共通テキストヘルパ（キーのあるプロバイダーを自動選択、Claude優先）。
+    const out = await fastComplete({ system, user, maxTokens: 300 });
     return out || fallbackPrompt(dream);
   } catch {
     return fallbackPrompt(dream);
@@ -90,7 +73,7 @@ export async function generateAndStoreDreamSound(
   }
 
   // 1) 夢 → 英語アンビエントプロンプト
-  const prompt = await buildAmbientPrompt(dream, process.env.OPENROUTER_API_KEY);
+  const prompt = await buildAmbientPrompt(dream);
 
   // 2) Stable Audio で生成（multipart/form-data、accept: audio/* で生バイトが返る）
   const duration = Math.min(Math.max(Math.round(durationSec), 10), 90);
