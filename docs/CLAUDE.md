@@ -36,7 +36,8 @@
 - **アクセス種別は作成時に固定**（public / private は後から変更不可）。公開・共有したい画像は **public ストア**を使う。
 - **接続時の Env Variable Prefix**: public ストアは既定の `BLOB` のまま接続する（カスタムにすると `○○_BLOB_READ_WRITE_TOKEN` になりコードが読めない）。将来、非公開ストアを併用する場合は別プレフィックス（例: `PRIVATE_BLOB`）にする。
 - **env 変更の反映**: 環境変数は**次のデプロイから有効**。main への push / マージで自動再デプロイされるので、それがそのまま反映のトリガーになる。
-- **画像生成プロバイダー**: OpenRouter 経由（`OPENROUTER_API_KEY` を流用、OpenAI アカウント不要）。既定モデル `google/gemini-2.5-flash-image`、`DREAM_IMAGE_MODEL` で差し替え可。
+- **画像生成プロバイダー**: 既定は **`OPENAI_API_KEY` があれば OpenAI 直結**（`api.openai.com/v1/images/generations`、既定 `gpt-image-1`、`DREAM_IMAGE_MODEL_OPENAI` で差替）。無ければ **OpenRouter**（`OPENROUTER_API_KEY`、既定 `google/gemini-2.5-flash-image`、`DREAM_IMAGE_MODEL` で差替）。`DREAM_IMAGE_PROVIDER=openai|openrouter` で明示切替可（`apps/web/lib/dream-image.ts` の `resolveImageProvider()`）。
+- **テキスト整形の共通基盤**: `apps/web/lib/ai/text.ts` の `fastComplete()` が、キーのあるプロバイダーを自動選択（優先 Anthropic > OpenAI > OpenRouter、`AI_FAST_PROVIDER` で明示可）。画像/環境音のプロンプト整形はこれ経由にして OpenRouter 依存を解消済み。将来は Vercel AI SDK へ移行予定（`TASKS.md`）。
 - **環境音(アンビエント)生成**: Stability AI **Stable Audio**（`STABILITY_API_KEY` が必要）。エンドポイント `POST /v2beta/audio/stable-audio-2/text-to-audio`（multipart、`accept: audio/*` で mp3 生バイト応答）。既定 `stable-audio-2`、`DREAM_SOUND_MODEL` で差し替え可。生成音声は画像と同じ public Blob ストアに `dream-audio/<userId>/...mp3` で保存。コスト概算 ≈ $0.08〜0.26/生成。長さ既定45秒（Hobbyの関数60s制限内に収める）。**歌モノ(曲)は作らず**、Suno用プロンプト（創作のタネ）に任せる方針。
 - **日付**: 2026-12-04
 

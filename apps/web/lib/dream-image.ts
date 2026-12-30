@@ -1,5 +1,6 @@
 import { put } from '@vercel/blob';
 import { stylePromptByKey } from './dream-image-styles';
+import { fastComplete } from './ai/text';
 
 interface DreamForImage {
   id: string;
@@ -9,14 +10,38 @@ interface DreamForImage {
 }
 
 // OpenRouter 経由の画像生成モデル。既定は最安・現行の Gemini 2.5 Flash Image(Nano Banana)。
-// 環境変数 DREAM_IMAGE_MODEL で差し替え可能（例: openai/gpt-5-image, black-forest-labs/flux.2-pro 等）。
+// 環境変数 DREAM_IMAGE_MODEL で差し替え可能（例: black-forest-labs/flux.2-pro 等）。
 const DEFAULT_IMAGE_MODEL = 'google/gemini-2.5-flash-image';
-// 夢→安全な画像プロンプトへの書き換えに使う軽量テキストモデル。
-const PROMPT_MODEL = process.env.DREAM_IMAGE_PROMPT_MODEL || 'google/gemini-2.5-flash';
+// OpenAI 直結時の既定画像モデル（DREAM_IMAGE_MODEL_OPENAI で差し替え可）。
+const DEFAULT_OPENAI_IMAGE_MODEL = 'gpt-image-1';
 
 const NO_TEXT_RULE = '1枚のイラストとして描く。画像内に文字やロゴは入れない。';
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
+
+type ImageProvider = 'openai' | 'openrouter';
+
+/**
+ * 画像生成プロバイダーを解決する。
+ * 既定: DREAM_IMAGE_PROVIDER の指定 > OPENAI_API_KEY があれば openai > openrouter。
+ * （OpenRouter のクレジットが無く OpenAI にある、という状況にそのまま対応）
+ */
+function resolveImageProvider(): { provider: ImageProvider; model: string; apiKey?: string } {
+  const explicit = process.env.DREAM_IMAGE_PROVIDER as ImageProvider | undefined;
+  const useOpenAI = explicit === 'openai' || (!explicit && !!process.env.OPENAI_API_KEY);
+  if (useOpenAI) {
+    return {
+      provider: 'openai',
+      model: process.env.DREAM_IMAGE_MODEL_OPENAI || DEFAULT_OPENAI_IMAGE_MODEL,
+      apiKey: process.env.OPENAI_API_KEY,
+    };
+  }
+  return {
+    provider: 'openrouter',
+    model: process.env.DREAM_IMAGE_MODEL || DEFAULT_IMAGE_MODEL,
+    apiKey: process.env.OPENROUTER_API_KEY,
+  };
+}
 
 export class DreamImageError extends Error {
   /**
@@ -56,7 +81,7 @@ function fallbackPrompt(dream: DreamForImage): string {
  * 暴力・性的・ヌード・流血・実在人物などは直接描写せず象徴的に置き換えることで、拒否を減らす。
  * 失敗時はフォールバックの素朴なプロンプトを返す。
  */
-async function buildSafeImagePrompt(dream: DreamForImage, apiKey: string): Promise<string> {
+async function buildSafeImagePrompt(dream: DreamForImage): Promise<string> {
   const system =
     'あなたは画像生成用プロンプトの専門家です。与えられた「夢の記録」を、画像生成の安全ポリシーに抵触しない' +
     '幻想的・象徴的なイラスト用プロンプトに書き換えてください。暴力・流血・性的表現・ヌード・残虐・実在の人物や' +
@@ -65,30 +90,50 @@ async function buildSafeImagePrompt(dream: DreamForImage, apiKey: string): Promi
   const user = fallbackPrompt(dream);
 
   try {
-    const res = await fetch(OPENROUTER_URL, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: PROMPT_MODEL,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ],
-        max_tokens: 600,
-        reasoning: { enabled: false },
-      }),
-    });
-    if (!res.ok) return fallbackPrompt(dream);
-    const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    const out = (json.choices?.[0]?.message?.content ?? '').trim();
+    // 共通テキストヘルパ（キーのあるプロバイダーを自動選択、Claude優先）。
+    const out = await fastComplete({ system, user, maxTokens: 600 });
     return out || fallbackPrompt(dream);
   } catch {
     return fallbackPrompt(dream);
   }
 }
 
-/** 画像を1回生成して base64 データURLを返す。安全フィルタ等で画像が出なければ null。 */
-async function requestImage(
+const MODERATION_RE = /safety|moderation|content policy|blocked|prohibited|rejected|not allowed/i;
+
+/**
+ * 画像APIのエラーを分類して DreamImageError にする（OpenRouter/OpenAI 共通）。
+ * detail（プロバイダの生レスポンス）は message に残してサーバーログ専用にし、
+ * userMessage にはユーザー向けの安全な文言だけを入れる（生JSONを画面に出さない）。
+ */
+function imageApiError(providerLabel: string, status: number, detail: string): DreamImageError {
+  const logMessage = `${providerLabel} image API error: ${status} ${detail}`.trim();
+  const isCredits = /credit|balance|insufficient|payment required|quota/i.test(detail);
+  if (status === 402 || isCredits) {
+    return new DreamImageError(
+      logMessage,
+      'billing',
+      'ただいま画像生成を一時的にご利用いただけません。時間をおいて再度お試しください。'
+    );
+  }
+  if (status === 401 || status === 403) {
+    return new DreamImageError(
+      logMessage,
+      'no_key',
+      '画像生成が利用できない設定になっています。管理者にお問い合わせください。'
+    );
+  }
+  if (status === 429) {
+    return new DreamImageError(
+      logMessage,
+      'rate_limit',
+      'アクセスが集中しています。少し時間をおいてから再度お試しください。'
+    );
+  }
+  return new DreamImageError(logMessage, 'api');
+}
+
+/** OpenRouter(チャット補完＋modalities)で画像を1回生成。安全フィルタ等で出なければ null。 */
+async function requestImageOpenRouter(
   apiKey: string,
   model: string,
   prompt: string
@@ -107,41 +152,48 @@ async function requestImage(
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
     // 安全ポリシー系は null（リトライ/やさしい通知へ）。それ以外は本当のAPIエラー。
-    if (res.status === 400 && /safety|moderation|content policy|blocked|prohibited/i.test(detail)) {
-      return null;
-    }
+    if (res.status === 400 && MODERATION_RE.test(detail)) return null;
     // プロバイダの生レスポンス(detail)は message に残してサーバーログ専用にし、
     // userMessage にはユーザー向けの安全な文言だけを入れる（生JSONを画面に出さない）。
-    const logMessage = `OpenRouter image API error: ${res.status} ${detail}`.trim();
-    const isCredits = /credit|balance|insufficient|payment required/i.test(detail);
-    if (res.status === 402 || isCredits) {
-      throw new DreamImageError(
-        logMessage,
-        'billing',
-        'ただいま画像生成を一時的にご利用いただけません。時間をおいて再度お試しください。'
-      );
-    }
-    if (res.status === 401 || res.status === 403) {
-      throw new DreamImageError(
-        logMessage,
-        'no_key',
-        '画像生成が利用できない設定になっています。管理者にお問い合わせください。'
-      );
-    }
-    if (res.status === 429) {
-      throw new DreamImageError(
-        logMessage,
-        'rate_limit',
-        'アクセスが集中しています。少し時間をおいてから再度お試しください。'
-      );
-    }
-    throw new DreamImageError(logMessage, 'api');
+    throw imageApiError('OpenRouter', res.status, detail);
   }
 
   const json = (await res.json()) as {
     choices?: Array<{ message?: { images?: Array<{ image_url?: { url?: string } }> } }>;
   };
   return json.choices?.[0]?.message?.images?.[0]?.image_url?.url ?? null;
+}
+
+/** OpenAI の画像専用API(images/generations)で画像を1回生成。安全フィルタ等で出なければ null。 */
+async function requestImageOpenAI(
+  apiKey: string,
+  model: string,
+  prompt: string
+): Promise<string | null> {
+  const res = await fetch('https://api.openai.com/v1/images/generations', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, prompt, size: '1024x1024', n: 1 }),
+  });
+
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    if ((res.status === 400 || res.status === 422) && MODERATION_RE.test(detail)) return null;
+    throw imageApiError('OpenAI', res.status, detail);
+  }
+
+  const json = (await res.json()) as { data?: Array<{ b64_json?: string; url?: string }> };
+  const b64 = json.data?.[0]?.b64_json;
+  if (b64) return `data:image/png;base64,${b64}`;
+  // 一部モデルは URL を返すので取得して base64 化
+  const url = json.data?.[0]?.url;
+  if (url) {
+    const img = await fetch(url);
+    if (!img.ok) return null;
+    const buf = Buffer.from(await img.arrayBuffer());
+    return `data:image/png;base64,${buf.toString('base64')}`;
+  }
+  return null;
 }
 
 /**
@@ -153,18 +205,18 @@ export async function generateAndStoreDreamImage(
   userId: string,
   style?: string
 ): Promise<string> {
-  const apiKey = process.env.OPENROUTER_API_KEY;
+  const { provider, model, apiKey } = resolveImageProvider();
   if (!apiKey) {
     throw new DreamImageError(
-      'OPENROUTER_API_KEY is not configured',
+      `${provider === 'openai' ? 'OPENAI_API_KEY' : 'OPENROUTER_API_KEY'} is not configured`,
       'no_key',
       '画像生成が利用できない設定になっています。管理者にお問い合わせください。'
     );
   }
-  const model = process.env.DREAM_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
+  const requestImage = provider === 'openai' ? requestImageOpenAI : requestImageOpenRouter;
 
   // 1) 安全・象徴的なプロンプトへ書き換え、選択された画風を付与
-  const basePrompt = await buildSafeImagePrompt(dream, apiKey);
+  const basePrompt = await buildSafeImagePrompt(dream);
   const imagePrompt = `${basePrompt}\n\n画風: ${stylePromptByKey(style)}\n${NO_TEXT_RULE}`;
 
   // 2) 生成。画像が返らなければ、より抽象的にして1回だけリトライ。
