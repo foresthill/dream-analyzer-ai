@@ -1,6 +1,7 @@
 import { put } from '@vercel/blob';
 import { stylePromptByKey } from './dream-image-styles';
 import { fastComplete } from './ai/text';
+import { recordAiLog } from './ai-log';
 
 interface DreamForImage {
   id: string;
@@ -220,58 +221,84 @@ export async function generateAndStoreDreamImage(
   style?: string
 ): Promise<string> {
   const { provider, model, apiKey } = resolveImageProvider();
-  if (!apiKey) {
-    throw new DreamImageError(
-      `${provider === 'openai' ? 'OPENAI_API_KEY' : 'OPENROUTER_API_KEY'} is not configured`,
-      'no_key',
-      '画像生成が利用できない設定になっています。管理者にお問い合わせください。'
-    );
-  }
-  const requestImage = provider === 'openai' ? requestImageOpenAI : requestImageOpenRouter;
+  const startedAt = Date.now();
+  // 画像生成の呼び出しも動作ログ(/logs)に残す。専用の operation が無いので ANALYZE 枠に、
+  // provider/model（openai / gpt-image-1 等）で画像生成と判別できるようにする。
+  const logBase = {
+    userId,
+    operation: 'ANALYZE' as const,
+    provider,
+    model,
+    prompt: `[IMAGE] ${dream.title}`,
+    dreamId: dream.id,
+  };
 
-  // 1) 安全・象徴的なプロンプトへ書き換え、選択された画風を付与
-  const basePrompt = await buildSafeImagePrompt(dream);
-  const imagePrompt = `${basePrompt}\n\n画風: ${stylePromptByKey(style)}\n${NO_TEXT_RULE}`;
-
-  // 2) 生成。画像が返らなければ、より抽象的にして1回だけリトライ。
-  let dataUrl = await requestImage(apiKey, model, imagePrompt);
-  if (!dataUrl) {
-    const saferPrompt =
-      imagePrompt +
-      '\n\n※人物や具体的・過激な要素は描かず、さらに抽象度を上げて、象徴的な風景・光・自然・色彩のみで穏やかに表現してください。';
-    dataUrl = await requestImage(apiKey, model, saferPrompt);
-  }
-
-  if (!dataUrl) {
-    const moderationMsg =
-      'この夢は画像にできませんでした（内容によっては安全ポリシーで生成されないことがあります）。もう一度試すか、別の夢でお試しください。';
-    throw new DreamImageError(moderationMsg, 'moderation', moderationMsg);
-  }
-
-  const m = dataUrl.match(/^data:(image\/[\w.+-]+);base64,(.+)$/s);
-  if (!m) {
-    throw new DreamImageError(
-      'image data URL could not be parsed',
-      'api',
-      '画像の生成に失敗しました。しばらくしてから再度お試しください。'
-    );
-  }
-  const mime = m[1].toLowerCase();
-  const buffer = Buffer.from(m[2], 'base64');
-  const ext = EXT_BY_MIME[mime] ?? 'png';
-
-  // 3) Vercel Blob に保存（BLOB_READ_WRITE_TOKEN は環境変数から自動取得）
   try {
-    const { url } = await put(`dream-images/${userId}/${dream.id}-${Date.now()}.${ext}`, buffer, {
-      access: 'public',
-      contentType: mime,
-    });
+    if (!apiKey) {
+      throw new DreamImageError(
+        `${provider === 'openai' ? 'OPENAI_API_KEY' : 'OPENROUTER_API_KEY'} is not configured`,
+        'no_key',
+        '画像生成が利用できない設定になっています。管理者にお問い合わせください。'
+      );
+    }
+    const requestImage = provider === 'openai' ? requestImageOpenAI : requestImageOpenRouter;
+
+    // 1) 安全・象徴的なプロンプトへ書き換え、選択された画風を付与
+    const basePrompt = await buildSafeImagePrompt(dream);
+    const imagePrompt = `${basePrompt}\n\n画風: ${stylePromptByKey(style)}\n${NO_TEXT_RULE}`;
+
+    // 2) 生成。画像が返らなければ、より抽象的にして1回だけリトライ。
+    let dataUrl = await requestImage(apiKey, model, imagePrompt);
+    if (!dataUrl) {
+      const saferPrompt =
+        imagePrompt +
+        '\n\n※人物や具体的・過激な要素は描かず、さらに抽象度を上げて、象徴的な風景・光・自然・色彩のみで穏やかに表現してください。';
+      dataUrl = await requestImage(apiKey, model, saferPrompt);
+    }
+
+    if (!dataUrl) {
+      const moderationMsg =
+        'この夢は画像にできませんでした（内容によっては安全ポリシーで生成されないことがあります）。もう一度試すか、別の夢でお試しください。';
+      throw new DreamImageError(moderationMsg, 'moderation', moderationMsg);
+    }
+
+    const m = dataUrl.match(/^data:(image\/[\w.+-]+);base64,(.+)$/s);
+    if (!m) {
+      throw new DreamImageError(
+        'image data URL could not be parsed',
+        'api',
+        '画像の生成に失敗しました。しばらくしてから再度お試しください。'
+      );
+    }
+    const mime = m[1].toLowerCase();
+    const buffer = Buffer.from(m[2], 'base64');
+    const ext = EXT_BY_MIME[mime] ?? 'png';
+
+    // 3) Vercel Blob に保存（BLOB_READ_WRITE_TOKEN は環境変数から自動取得）
+    let url: string;
+    try {
+      ({ url } = await put(`dream-images/${userId}/${dream.id}-${Date.now()}.${ext}`, buffer, {
+        access: 'public',
+        contentType: mime,
+      }));
+    } catch (e) {
+      throw new DreamImageError(
+        `blob upload failed: ${e instanceof Error ? e.message : String(e)}`,
+        'upload',
+        '画像の保存に失敗しました。しばらくしてから再度お試しください。'
+      );
+    }
+
+    await recordAiLog({ ...logBase, status: 'SUCCESS', response: url, latencyMs: Date.now() - startedAt });
     return url;
   } catch (e) {
-    throw new DreamImageError(
-      `blob upload failed: ${e instanceof Error ? e.message : String(e)}`,
-      'upload',
-      '画像の保存に失敗しました。しばらくしてから再度お試しください。'
-    );
+    // 失敗時はOpenAI等の生エラー本文を errorMessage に残す（/logs で原因を確認できる）。
+    await recordAiLog({
+      ...logBase,
+      status: 'ERROR',
+      errorMessage: e instanceof Error ? e.message : String(e),
+      latencyMs: Date.now() - startedAt,
+    });
+    throw e;
   }
 }
