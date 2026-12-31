@@ -107,6 +107,14 @@ const MODERATION_RE = /safety|moderation|content policy|blocked|prohibited|rejec
  */
 function imageApiError(providerLabel: string, status: number, detail: string): DreamImageError {
   const logMessage = `${providerLabel} image API error: ${status} ${detail}`.trim();
+  // OpenAI の gpt-image-1 は組織認証(Verify Organization)が必要。未認証だと専用メッセージで案内。
+  if (/verif/i.test(detail)) {
+    return new DreamImageError(
+      logMessage,
+      'no_key',
+      '画像生成の有効化が必要です（OpenAIの組織認証: platform.openai.com → Settings → Organization → General の「Verify Organization」）。認証後に再度お試しください。'
+    );
+  }
   const isCredits = /credit|balance|insufficient|payment required|quota/i.test(detail);
   if (status === 402 || isCredits) {
     return new DreamImageError(
@@ -170,10 +178,16 @@ async function requestImageOpenAI(
   model: string,
   prompt: string
 ): Promise<string | null> {
+  // gpt-image-1 は quality(low/medium/high/auto)で速度・コストを調整できる。
+  // 既定は low（Vercel Hobby の関数60s制限内に収める＋低コスト）。DREAM_IMAGE_QUALITY で変更可。
+  const body: Record<string, unknown> = { model, prompt, size: '1024x1024', n: 1 };
+  if (model.startsWith('gpt-image')) {
+    body.quality = process.env.DREAM_IMAGE_QUALITY || 'low';
+  }
   const res = await fetch('https://api.openai.com/v1/images/generations', {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, prompt, size: '1024x1024', n: 1 }),
+    body: JSON.stringify(body),
   });
 
   if (!res.ok) {

@@ -3,6 +3,31 @@ import { prisma } from '@/lib/db';
 import { auth } from '@/auth';
 import Anthropic from '@anthropic-ai/sdk';
 import { recordAiLog } from '@/lib/ai-log';
+import { AiGenError, aiErrorFromResponse, aiErrorResponse } from '@/lib/ai-errors';
+
+/**
+ * 会話履歴を API に渡せる形に正規化する。
+ * - 空（空白のみ）メッセージは除外（過去に保存された空返答で履歴が壊れるのを修復）。
+ * - 同じロールが連続したら結合（Anthropic はロール交互を要求するため）。
+ * - 先頭が user になるよう整える。
+ */
+function normalizeTurns(
+  raw: { role: 'user' | 'assistant'; content: string }[]
+): { role: 'user' | 'assistant'; content: string }[] {
+  const out: { role: 'user' | 'assistant'; content: string }[] = [];
+  for (const m of raw) {
+    const content = (m.content || '').trim();
+    if (!content) continue;
+    const last = out[out.length - 1];
+    if (last && last.role === m.role) {
+      last.content += `\n\n${content}`;
+    } else {
+      out.push({ role: m.role, content });
+    }
+  }
+  while (out.length && out[0].role !== 'user') out.shift();
+  return out;
+}
 
 interface RouteParams {
   params: Promise<{ analysisId: string }>;
@@ -110,17 +135,14 @@ export async function POST(request: Request, { params }: RouteParams) {
       },
     });
 
-    // Build conversation context
-    const existingConversations = analysis.conversations.map((c) => ({
-      role: c.role as 'user' | 'assistant',
-      content: c.content,
-    }));
-
-    // Add the new user message
-    existingConversations.push({
-      role: 'user',
-      content: message,
-    });
+    // Build conversation context（空返答で壊れた履歴も正規化して修復）
+    const existingConversations = normalizeTurns([
+      ...analysis.conversations.map((c) => ({
+        role: c.role as 'user' | 'assistant',
+        content: c.content,
+      })),
+      { role: 'user' as const, content: message },
+    ]);
 
     // Fetch past dreams for context (same dreamer, last 5)
     const pastDreams = await prisma.dream.findMany({
@@ -176,16 +198,17 @@ ${analysis.insights.map((i) => `- ${i}`).join('\n')}
 ${pastDreamContext}`;
 
     // Get AI provider configuration
-    const provider = (analysis.provider || 'anthropic') as 'anthropic' | 'openrouter';
+    let provider = (analysis.provider || 'anthropic') as 'anthropic' | 'openrouter';
+    // OpenRouter のキーが無ければ、クレジットのある Anthropic(Claude) にフォールバック。
+    if (provider === 'openrouter' && !process.env.OPENROUTER_API_KEY && process.env.ANTHROPIC_API_KEY) {
+      provider = 'anthropic';
+    }
     const apiKey = provider === 'anthropic'
       ? process.env.ANTHROPIC_API_KEY
       : process.env.OPENROUTER_API_KEY;
 
     if (!apiKey) {
-      return NextResponse.json(
-        { error: 'API key is not configured' },
-        { status: 500 }
-      );
+      throw new AiGenError('chat API key is not configured', 'no_key');
     }
 
     // システムプロンプト（anthropic / openrouter 共通）
@@ -195,8 +218,12 @@ ${analysisContext}
 
 ユーザーからの質問や要望に対して、夢分析の観点から丁寧に、かつ洞察に富んだ回答を提供してください。必要に応じて、心理学的な視点や象徴的な解釈を加えてください。回答は最後まで完結させてください。`;
 
+    // Anthropic にフォールバックした場合、保存モデルが OpenRouter スラッグ(例 anthropic/...)
+    // のことがあるので、その時は安全な既定モデルを使う。
+    const anthropicModelOk =
+      !!analysis.model && analysis.model.startsWith('claude-') && !analysis.model.includes('/');
     const modelUsed = provider === 'anthropic'
-      ? (analysis.model || 'claude-sonnet-4-20250514')
+      ? (anthropicModelOk ? analysis.model! : 'claude-sonnet-5')
       : (analysis.model || 'anthropic/claude-3.5-sonnet');
 
     let aiResponse: string;
@@ -218,9 +245,11 @@ ${analysisContext}
           })),
         });
 
-        aiResponse = response.content[0].type === 'text'
-          ? response.content[0].text
-          : '';
+        // テキストブロックを全て結合（先頭がテキスト以外でも空にならないように）
+        aiResponse = response.content
+          .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+          .map((b) => b.text)
+          .join('');
         promptTokens = response.usage?.input_tokens;
         completionTokens = response.usage?.output_tokens;
 
@@ -253,6 +282,11 @@ ${analysisContext}
           }),
         });
 
+        if (!response.ok) {
+          // クレジット切れ(402)等でも choices が無く空返答になるため、ここで検知して投げる。
+          const detail = await response.text().catch(() => '');
+          throw aiErrorFromResponse('OpenRouter', response.status, detail, 'AIの応答を取得できませんでした。');
+        }
         const data = await response.json();
         aiResponse = data.choices?.[0]?.message?.content || '';
         promptTokens = data.usage?.prompt_tokens;
@@ -279,6 +313,24 @@ ${analysisContext}
         analysisId,
       });
       throw aiError;
+    }
+
+    // 空返答はDBに保存しない（保存すると以後の履歴が壊れ「無言の返事」が連鎖する）。
+    if (!aiResponse.trim()) {
+      await recordAiLog({
+        userId: session.user.id,
+        operation: 'CHAT',
+        provider,
+        model: modelUsed,
+        systemPrompt,
+        prompt: message,
+        status: 'ERROR',
+        errorMessage: 'empty AI response',
+        latencyMs: Date.now() - aiStartedAt,
+        dreamId: analysis.dream.id,
+        analysisId,
+      });
+      throw new AiGenError('empty AI response', 'api', 'AIの返答が空でした。もう一度お試しください。');
     }
 
     // 送信プロンプト（システム＋ユーザーメッセージ）と生レスポンスを動作ログに記録
@@ -311,11 +363,8 @@ ${analysisContext}
       assistantMessage,
     });
   } catch (error) {
-    console.error('Error in chat:', error);
-    return NextResponse.json(
-      { error: 'Failed to process chat message' },
-      { status: 500 }
-    );
+    // kind を持つ安全なエラーは原因別の文言で、それ以外は汎用文言で返す。
+    return aiErrorResponse(error, 'メッセージの処理に失敗しました。しばらくしてから再度お試しください。', '[chat]');
   }
 }
 
