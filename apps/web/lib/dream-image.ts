@@ -173,8 +173,13 @@ async function requestImageOpenRouter(
   return json.choices?.[0]?.message?.images?.[0]?.image_url?.url ?? null;
 }
 
-/** OpenAI の画像専用API(images/generations)で画像を1回生成。安全フィルタ等で出なければ null。 */
-async function requestImageOpenAI(
+// モデルが使えない（未開放/組織未認証 等）ことを示すエラー本文のパターン。
+const MODEL_UNAVAILABLE_RE = /does not exist|do not have access|must be verified|model_not_found|no access/i;
+// gpt-image-1 が使えない時のフォールバック先（認証不要で使えることが多い）。
+const OPENAI_FALLBACK_MODEL = process.env.DREAM_IMAGE_FALLBACK_MODEL || 'dall-e-3';
+
+/** OpenAI の画像専用API(images/generations)で画像を1回生成（内部用・フォールバック無し）。 */
+async function requestImageOpenAIOnce(
   apiKey: string,
   model: string,
   prompt: string
@@ -209,6 +214,30 @@ async function requestImageOpenAI(
     return `data:image/png;base64,${buf.toString('base64')}`;
   }
   return null;
+}
+
+/**
+ * OpenAI 画像生成。指定モデルが使えない（未開放/組織未認証 等）場合は
+ * 自動で dall-e-3 にフォールバックする。安全フィルタ等で出なければ null。
+ */
+async function requestImageOpenAI(
+  apiKey: string,
+  model: string,
+  prompt: string
+): Promise<string | null> {
+  try {
+    return await requestImageOpenAIOnce(apiKey, model, prompt);
+  } catch (e) {
+    if (
+      e instanceof DreamImageError &&
+      model !== OPENAI_FALLBACK_MODEL &&
+      MODEL_UNAVAILABLE_RE.test(e.message)
+    ) {
+      console.warn(`[dream-image] ${model} 未開放のため ${OPENAI_FALLBACK_MODEL} にフォールバック`);
+      return await requestImageOpenAIOnce(apiKey, OPENAI_FALLBACK_MODEL, prompt);
+    }
+    throw e;
+  }
 }
 
 /**
